@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+title: U-Net Flood Downscaling Code
+message: "If you use this software, please cite the associated publication and the Zenodo record."
+type: software
+
+authors:
+  - family-names: Pérez García de Carellán
+    given-names: Juan Manuel
+
+affiliation: University of Zaragoza
+
+license: MIT
+
+repository-code: https://github.com/JuanManuelPGDC/U-Net-Super-Resolution.git
+
+version: 1.0.0
+date-released: 2026-06-19
