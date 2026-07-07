@@ -1,71 +1,195 @@
-# U-Net Super-Resolution Code
+# U-Net Super-Resolution for Flood Depth Downscaling
 
-Research code for training and evaluating U-Net models that downscale coarse hydraulic simulation depth maps to fine-grid predictions using fine-resolution topographic features. The repository also includes utilities for preparing raster inputs, running distributed training, comparing against bicubic interpolation and a classical subgrid method, and generating diagnostic plots.
+This repository contains PyTorch code for training and evaluating U-Net models that downscale coarse hydraulic simulation depth maps to fine-grid depth predictions using fine-resolution topographic features. It also includes a complete bundled example, `example1`, with configuration, input data, a trained model, normalization parameters, and expected output figures/tables.
 
-## Author
+Users can either run the example workflow or inspect the provided results directly.
 
-Juan Manuel Pérez García de Carellán
+## Repository Structure
 
-Computational Hydraulics and Hemodynamics Group (CH2G)\
-Fluid Dynamic Technologies Group (FDT), I3A\
-University of Zaragoza, Spain
+```text
+.
+├── cfg/
+│   └── example1.txt                 # Configuration for the bundled example
+├── data/
+│   └── example1/                    # Static, synthetic, and real-case input rasters
+├── models/
+│   ├── example1.pth                 # Trained model checkpoint
+│   └── example1_norm_params.pt      # Normalization parameters
+├── results/
+│   └── example1/                    # Provided output plots, arrays, metrics, and history
+├── data_preparation.py              # Data loading, preprocessing, splitting, normalization
+├── data_postprocessing.py           # Visualization, plotting, and result-analysis utilities
+├── main.py                          # Distributed training/evaluation entry point
+├── unet_model.py                    # U-Net models, losses, training, and evaluation code
+├── requirements.txt
+├── CITATION.cff
+├── README.md
+└── LICENSE
 
-## Repository Contents
+```
 
-- `main.py`: entry point for distributed training, evaluation, prediction, and real-case plotting.
-- `unet_model.py`: PyTorch U-Net architectures, resize/subgrid layers, custom losses, training loop, evaluation metrics, and training-history plotting.
-- `data_preparation.py`: utilities for DEM/Manning/runoff preprocessing, patch generation, loading file lists, distributed data loading, normalization, and real-case input preparation.
-- `data_postprocessing.py`: plotting, metric extraction from logs, prediction visualization, confusion matrices, wet-area plots, and study-comparison utilities.
+## Requirements
+
+The project has been tested with Python 3.12, but it should also work with Python 3.10 or newer. The `requirements.txt` file contains the direct Python dependencies used by the project:
+
+- PyTorch
+- NumPy
+- SciPy
+- scikit-learn
+- Matplotlib
+- mpi4py
+- psutil
+
+The main workflow uses PyTorch Distributed Data Parallel (DDP) with the NCCL backend and is intended for GPU execution.
+For multi-GPU runs, launch one process per GPU.
 
 ## Installation
 
-Use Python 3.10 or newer in a clean environment.
-
+Create a clean environment and install the dependencies:
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
 ```
+If the default PyTorch package is not suitable for your hardware, install the appropriate PyTorch build (CUDA for NVIDIA GPUs or ROCm for AMD GPUs) following the official PyTorch installation instructions before installing the remaining dependencies.
 
-Install a PyTorch build compatible with your CUDA/HPC environment if the default package is not appropriate.
+## Tested Environments
 
-## Usage
+The code has been tested on the following environments:
 
-Training and evaluation are configured through a plain-text config file containing `KEY = VALUE` entries parseable by Python literals. The main script expects an MPI/NCCL distributed launch:
+|  Platform |  Python |  PyTorch |  Backend |
+|---|---|---|---|
+|  Local workstation  |  3.12 |  2.11 |  CUDA 12.8 |
+|  OLCF Frontier |  3.12 |  2.5 |  ROCm 6.2 |
 
+## The Bundled Example (`example1`)
+
+`example1` is configured by `cfg/example1.txt`.
+
+### `cfg/`
+
+Contains plain-text configuration files with `KEY=VALUE` entries parsed by `data_preparation.load_info_model`.
+
+`cfg/example1.txt` defines:
+
+- synthetic coarse/fine training and evaluation data paths;
+- static topographic feature paths;
+- real-case input paths;
+- model and normalization-parameter paths;
+- output path prefix under `results/example1/results`;
+- training and evaluation options.
+
+### `data/`
+
+`data/example1/` contains:
+
+- `synthetic/h_coarse120/`: coarse synthetic depth rasters.
+- `synthetic/h_fine30/`: fine synthetic depth rasters.
+- `real_case/h_coarse120_real_case/`: coarse real-case depth rasters.
+- `real_case/h_fine30_real_case/`: fine real-case reference depth rasters.
+- `dem_fine30/`, `slope_fine30/`, `catch_fine30/`: fine-grid topographic features.
+- `z_fine30/`: fine-grid elevation data used for normalization/evaluation support.
+
+The directory names reflect the coarse and fine grid resolutions used by this example.
+
+### `models/`
+
+Contains the trained checkpoint and normalization parameters for `example1`:
+
+- `models/example1.pth`
+- `models/example1_norm_params.pt`
+
+### `results/`
+
+`results/example1/` contains the provided output artifacts, including:
+
+- training history: `results_history_plot.png`, `results_history.pkl`;
+- test-set maps: predictions, ground truth, DEM views, binary error maps, absolute error maps, and cropped coarse inputs;
+- real-case maps and arrays with the `results_RealCase_*` prefix;
+- real-case scatter plots, error histograms, confusion matrix, wet-area plot, and per-image metrics.
+
+Most plots also have corresponding `.txt` arrays where the code saved numeric outputs.
+
+## Running `example1`
+
+Run commands from the repository root.
+
+### Option 1: Inspect the Provided Results
+
+No computation is required. Open files in:
+```text
+results/example1/
+```
+### Option 2: Reproduce Outputs With the Provided Checkpoint
+
+To evaluate and regenerate outputs without retraining, make a copy of the config and set `DO_TRAINING=False`:
 ```bash
-mpirun -n 4 python3 main.py \
-  --config path/to/config.txt \
+cp cfg/example1.txt cfg/example1_eval.txt
+```
+Edit `cfg/example1_eval.txt` so it contains:
+```text
+DO_TRAINING=False
+```
+Then run on a single GPU:
+```bash
+python3 main.py \
+  --config cfg/example1_eval.txt \
   --master_addr 127.0.0.1 \
   --master_port 29500
 ```
+This loads `models/example1.pth`, evaluates the model, and writes outputs under the configured `results/example1/results` prefix. Existing files with matching names may be overwritten.
 
-Typical config entries include paths such as `H_COARSE_DATA_PATH`, `H_FINE_DATA_PATH`, `TOPO_DATA_PATHS`, `Z_FINE_PATH`, model/output paths, training hyperparameters, `FIRST_LAYER` (`"SG"` or `"BI"`), loss selection, and flags such as `DO_TRAINING`, `SAVE_PREDICTIONS`, and `VISUALIZE_PREDICTIONS`.
+### Option 3: Train From Scratch
 
-## Inputs and Outputs
+The bundled config is set to train:
+```text
+DO_TRAINING=True
+EPOCHS=2000
+```
+Run:
+```bash
+python3 main.py \
+  --config cfg/example1.txt \
+  --master_addr 127.0.0.1 \
+  --master_port 29500
+```
+For multiple GPUs, use MPI with one process per GPU, for example (4 GPUs):
+```bash
+mpirun -n 4 python3 main.py \
+  --config cfg/example1.txt \
+  --master_addr 127.0.0.1 \
+  --master_port 29500
+```
+Training writes the best checkpoint to `models/example1.pth`, saves normalization parameters to `models/example1_norm_params.pt`, and writes plots/results under `results/example1/`. Existing example artifacts may be overwritten.
 
-Expected inputs are text raster grids for coarse water depth, fine water depth, fine DEM/topographic features, and optional real-case inputs. Arrays are loaded as `(N, H, W, C)` tensors.
+## Expected Outputs
 
-Typical outputs are:
+Depending on the enabled config flags, the workflow can produce:
 
-- trained model checkpoints (`.pth`);
+- a trained model checkpoint (`.pth`);
 - normalization parameters (`.pt`);
-- prediction text files and figures;
-- training-history plots and pickle files;
-- metric summaries and comparison plots.
+- global test metrics printed to stdout;
+- real-case metrics and per-image metric files;
+- prediction, ground-truth, DEM, binary-error, and absolute-error maps;
+- scatter plots and error histograms;
+- wet-area comparison plots;
+- training-history plots and pickled history.
 
-## Dependencies
+The provided `results/example1/` directory shows the expected output structure for the bundled example.
 
-Core dependencies are listed in `requirements.txt`: PyTorch, NumPy, SciPy, scikit-learn, Matplotlib, mpi4py, and psutil.
+## Assumptions and Limitations
 
-## HPC Notes
-
-The distributed training workflow was tested on the Frontier supercomputer (Oak Ridge National Laboratory). Depending on the target HPC system, NCCL and network-interface environment variables may need to be adjusted.
+- `main.py` is designed for GPU-based distributed execution using PyTorch DDP. CPU-only execution is not supported by the current entry point.
+- The code expects raster inputs as text files and loads tensors in NHWC layout: `(N, H, W, C)`.
+- Config files are parsed as Python literals where possible; paths and strings should be quoted.
+- Exact retraining results may differ across hardware, PyTorch/CUDA versions, and distributed settings. Use the provided checkpoint to inspect or regenerate outputs from the included trained model.
+- Some utility functions in `data_preparation.py` and `data_postprocessing.py` are standalone preprocessing or analysis helpers and are not part of the main `example1` execution path.
 
 ## Citation
 
-Please cite the associated publication and the Zenodo DOI corresponding to the version of the software used.
+Citation metadata is provided in `CITATION.cff`. If you use this software, please cite the associated publication and Zenodo record referenced by that file.
 
 ## License
 
-This project is released under the MIT License. See the `LICENSE` file for details.
+This project is released under the MIT License. See `LICENSE` for details.

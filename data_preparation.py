@@ -131,11 +131,8 @@ def grow_dem(dem_filepath, new_rows, new_cols, new_cell_size, new_dem_filepath):
                              ((pad_top, pad_bottom), (pad_left, pad_right)), 
                              mode='edge')
         
-        # Coordinate system adjustment:
-        # Since we only pad bottom and right, coordinates don't change
-        # (we're not moving the top-left origin)
-        new_yllcorner = yllcorner - rows_to_add*orig_cellsize  # No change since no top padding
-        new_xllcorner = xllcorner  # No change since no left padding
+        new_yllcorner = yllcorner - rows_to_add*orig_cellsize 
+        new_xllcorner = xllcorner
     else:
         expanded_dem = dem_data
         new_yllcorner = yllcorner

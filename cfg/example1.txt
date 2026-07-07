@@ -1,0 +1,49 @@
+Name='example1"
+
+DO_TRAINING=True
+REPRODUCIBILITY=False
+LOG1P_EXP1M_TRANSFORM=True
+SAVE_PREDICTIONS=False
+PREDICTIONS_OF_REAL_CASE=True
+VISUALIZE_PREDICTIONS=True
+
+FIRST_LAYER='SG' # 'SG' o 'BI' (SubGrid or Bicubic Interpolation)
+
+WHICH_LOSS='MAESoftCSILoss'
+ALPHA_CSI=0.001
+
+# INPUT AND SYNTHETIC DATA PATHS
+TOPO_DATA_PATHS=['data/example1/dem_fine30', 'data/example1/slope_fine30', 'data/example1/catch_fine30'] # includes padding
+Z_FINE_PATH='data/example1/z_fine30' # does not include padding
+H_COARSE_DATA_PATH='data/example1/synthetic/h_coarse120' # includes padding
+H_FINE_DATA_PATH='data/example1/synthetic/h_fine30' # does not include padding
+
+# DATA PATHS FOR REAL CASE PREDICTIONS
+H_COARSE_REAL_CASE_DATA_PATH='data/example1/real_case/h_coarse120_real_case' # includes padding
+H_FINE_REAL_CASE_DATA_PATH='data/example1/real_case/h_fine30_real_case' # does not include padding
+
+HOTSTART=False
+MODEL_SAVE_PATH='models/example1.pth'
+NORM_PARAMS_SAVE_PATH='models/example1_norm_params.pt'
+VISUALIZATION_SAVE_PATH='results/example1/results'
+HISTORY_SAVE_PATH='results/example1/results'
+
+THRESHOLD=0.01 # for CSI and SoftCSI calculations
+TOTAL_PIXELS_TO_CROP_ON_EACH_DIM=88 # 88 for three level U-Net
+CELLSIZE_FINE=30
+CELLSIZE_RATIO=4 # coarse_cellsize//fine_cellsize
+GROUPING_PARAMETER_FOR_SUBGRID_ROWS=1
+GROUPING_PARAMETER_FOR_SUBGRID_COLUMNS=1
+
+SEED=123456
+
+CLIP_VALUE_MIN=0.
+CLIP_VALUE_MAX=None
+
+LAST_ACTIVATION_FUNCTION='None'
+BATCH_SIZE=4
+EPOCHS=2000
+INITIAL_LEARNING_RATE=0.005
+EARLY_STOPPING_PATIENCE=75
+
+MASK_FINE_MAP_TO_THRESHOLD=False # if True, masks fine target pixels <THRESHOLD to 0

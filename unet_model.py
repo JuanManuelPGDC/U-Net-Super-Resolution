@@ -469,7 +469,6 @@ class UNetWithTopographicFeatures3_SG(nn.Module):
         """Predicts fine-grid depth using subgrid-initialized hydraulic input."""
 
         # Initialize the fine-grid depth using the classical subgrid method.
-        s
         fine_grid_height = fine_topographical_inputs.shape[1]
         fine_grid_width = fine_topographical_inputs.shape[2]
         subgrid_resizer = ResizeWithClassicalSubGrid(fine_grid_height, fine_grid_width).to(coarse_input.device)
@@ -1031,6 +1030,8 @@ def evaluate_model(model, criterion, X_test, y_test, z_fine_test,
                            NUMBER_OF_SUBDOMAINS=None):
     """
     Evaluates the model and reference methods, returning sums and counters for distributed reduction.
+    z_fine_test is unused.
+    save_predictions does not actually save predictions in this function.
     """
     model.eval()
     rank = dist.get_rank() if dist.is_initialized() else 0

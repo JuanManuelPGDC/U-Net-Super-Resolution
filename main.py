@@ -50,8 +50,6 @@ def main(global_rank, local_rank, world_size, args, comm):
         Z_FINE_PATH = config.get('Z_FINE_PATH', None)
         H_COARSE_DATA_PATH = config.get('H_COARSE_DATA_PATH', None)
         H_FINE_DATA_PATH = config.get('H_FINE_DATA_PATH', None)
-        WSE_COARSE_DATA_PATH = config.get('WSE_COARSE_DATA_PATH', None)
-        WSE_FINE_DATA_PATH = config.get('WSE_FINE_DATA_PATH', None)
         H_COARSE_REAL_CASE_DATA_PATH = config.get('H_COARSE_REAL_CASE_DATA_PATH', None)
         H_FINE_REAL_CASE_DATA_PATH = config.get('H_FINE_REAL_CASE_DATA_PATH', None)
         FIRST_LAYER = config.get('FIRST_LAYER', 'SG')
@@ -69,7 +67,6 @@ def main(global_rank, local_rank, world_size, args, comm):
         CLIP_VALUE_MIN = config.get('CLIP_VALUE_MIN', None)
         CLIP_VALUE_MAX = config.get('CLIP_VALUE_MAX', None)
         LAST_ACTIVATION_FUNCTION = config.get('LAST_ACTIVATION_FUNCTION', 'nn.ReLU')
-        ALPHA_FOR_LEAKY_RELU = config.get('ALPHA_FOR_LEAKY_RELU', 0.01)
         BATCH_SIZE = config.get('BATCH_SIZE', 64)
         EPOCHS = config.get('EPOCHS', 1000)
         INITIAL_LEARNING_RATE = config.get('INITIAL_LEARNING_RATE', 0.0001)
@@ -374,18 +371,6 @@ def main(global_rank, local_rank, world_size, args, comm):
             print(f"{'CSI (%)':<20} | {CSI_model:^12.2f} | {CSI_subgrid:^12.2f} | {CSI_bicubic:^12.2f}")
             print("="*65 + "\n")
 
-            print("\n=== Global Test Results ===")
-            print(f"Loss:               {avg_loss_model:.6f}")
-            print(f"MSE:                {avg_mse_model:.6f}")
-            print(f"MAE:                {avg_mae_model:.6f}")
-            print(f"Rel Error (%):      -----")
-            print(f"Masked MSE:         {avg_masked_mse_model:.6f}")
-            print(f"Masked MAE:         {avg_masked_mae_model:.6f}")
-            print(f"Masked Rel Error (%):   -----")
-            print(f"Volume Rel Error (only for V_true > 0) (%):      {avg_vol_rel_error_model:.2f}")
-            print(f"Threshold {THRESHOLD}: FAR={FAR_model:.2f}%, HIT={HIT_model:.2f}%, CSI={CSI_model:.2f}%")
-            print("===========================\n")
-
             if do_training:
                 plot_training_history(history, save_path=HISTORY_SAVE_PATH)
             else:
@@ -486,18 +471,6 @@ def main(global_rank, local_rank, world_size, args, comm):
                     FAR_bicubic = FP / (TP + FP) * 100 if (TP + FP) > 0 else 0.0
                     HIT_bicubic = TP / (TP + FN) * 100 if (TP + FN) > 0 else 0.0
                     CSI_bicubic = TP / (TP + FP + FN) * 100 if (TP + FP + FN) > 0 else 0.0
-
-                    print("\n=== Real Case Results ===")
-                    print(f"Loss:               {avg_loss_model:.6f}")
-                    print(f"MSE:                {avg_mse_model:.6f}")
-                    print(f"MAE:                {avg_mae_model:.6f}")
-                    print(f"Rel Error (%):      -----")
-                    print(f"Masked MSE:         {avg_masked_mse_model:.6f}")
-                    print(f"Masked MAE:         {avg_masked_mae_model:.6f}")
-                    print(f"Masked Rel Error (%):   -----")
-                    print(f"Volume Rel Error (only for V_true > 0) (%):   {avg_vol_rel_error_model:.2f}")
-                    print(f"Threshold {THRESHOLD}: FAR={FAR_model:.2f}%, HIT={HIT_model:.2f}%, CSI={CSI_model:.2f}%")
-                    print("===========================\n")
 
                     print("\n" + "="*65)
                     print(" " * 22 + "Real Case Results")
@@ -618,21 +591,21 @@ def main(global_rank, local_rank, world_size, args, comm):
                     )
         
                 indices_interest = [0, 59, 119, 179, 239]
-                for indice in indices_interest:
+                for index in indices_interest:
                     scatter_plot_sim_vs_pred(
-                        sim_points=y_real_case_np_cropped[indice].flatten(),
-                        pred_points=predictions_real_case_np[indice].flatten(),
+                        sim_points=y_real_case_np_cropped[index].flatten(),
+                        pred_points=predictions_real_case_np[index].flatten(),
                         variable='Depth',
                         units='m',
-                        savepath=VISUALIZATION_SAVE_PATH + f'_RealCase_scatter_{indice}.png'
+                        savepath=VISUALIZATION_SAVE_PATH + f'_RealCase_scatter_{index}.png'
                     )
 
                     histogram_errors_plot_sim_vs_pred(
-                        sim_points=y_real_case_np_cropped[indice].flatten(),
-                        pred_points=predictions_real_case_np[indice].flatten(),
+                        sim_points=y_real_case_np_cropped[index].flatten(),
+                        pred_points=predictions_real_case_np[index].flatten(),
                         variable='Depth',
                         units='m',
-                        savepath=VISUALIZATION_SAVE_PATH + f'_RealCase_histogram_errors_{indice}.png'
+                        savepath=VISUALIZATION_SAVE_PATH + f'_RealCase_histogram_errors_{index}.png'
                     )
 
                 confusion_matrix_sim_vs_pred(
@@ -708,7 +681,7 @@ if __name__ == '__main__':
     parser.add_argument("--master_port", type=str, required=True)
     args = parser.parse_args()
     
-    num_gpus_per_node = torch.cuda.device_count() # it's 1, as we use --gpus-per-task=1 in srun, each GPU will only see its own GPU
+    num_gpus_per_node = torch.cuda.device_count()
     comm = MPI.COMM_WORLD
     world_size = comm.Get_size()
     global_rank = rank = comm.Get_rank()
@@ -722,7 +695,7 @@ if __name__ == '__main__':
     os.environ['MASTER_PORT'] = str(args.master_port)
     os.environ['NCCL_DEBUG'] = 'INFO'
     os.environ['NCCL_NET_GDR_LEVEL'] = '3'
-    # Frontier-specific NCCL settings.
+    #! Frontier-specific NCCL settings.
     # These variables were used for distributed multi-GPU training on the
     # Frontier supercomputer at Oak Ridge National Laboratory. They may need
     # to be adapted or removed on other HPC systems.

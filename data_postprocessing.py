@@ -616,7 +616,7 @@ def compute_wet_area(image, cellsize, limits=[0.1, 0.5, 1.0]):
         areas[i] = num_cells * cell_area_km2
     return areas
 
-def plot_metrics(path_pkl, metrics, savepath='metrics_evolucion.png'):
+def plot_metrics(path_pkl, metrics, savepath='metrics_evolution.png'):
     """Plot selected training metrics stored in a pickle file."""
     with open(path_pkl, 'rb') as f:
         content_data = pickle.load(f)
@@ -827,12 +827,12 @@ def process_logs_outputs_into_files(folder_paths, save_path, number_of_runs_to_w
             params_key = tuple((row[i] for i in param_indices))
             all_grouped_by_params.setdefault(params_key, []).append(row)
         results_to_write = []
-        print(f'\n Resumen for {os.path.basename(path)}:')
+        print(f'\n Summary for {os.path.basename(path)}:')
         for params, rows in all_grouped_by_params.items():
             num_found = len(rows)
             print(f'  - For parameters {params}: Found {num_found} valid runs.', end='')
             if num_found < number_of_runs_to_write_per_parameter:
-                print(f' (Warning: fewer than the {number_of_runs_to_write_per_parameter} solicitadas)')
+                print(f' (Warning: fewer than the {number_of_runs_to_write_per_parameter} requested)')
             else:
                 print()
             results_to_write.extend(rows[:number_of_runs_to_write_per_parameter])
@@ -957,7 +957,7 @@ def plot_output_results_and_detect_outliers_from_files(file_paths, save_paths, w
                         os.remove(f_to_delete)
                         print(f'  -  Deleted outlier file: {os.path.basename(f_to_delete)}')
                     except OSError as e:
-                        print(f'  -  Error al delete {os.path.basename(f_to_delete)}: {e}')
+                        print(f'  -  Error deleting {os.path.basename(f_to_delete)}: {e}')
         metric_plot_idx = [header.index(m) for m in metrics_to_plot if m in header]
         results = np.array([[float(row[i]) for i in metric_plot_idx] for row in all_data])
         if len(parameters_to_study) == 1:
@@ -1079,7 +1079,7 @@ def plot_alpha_omega_comparison(file_paths, save_paths):
                 plot_line = plt.plot(x_vals, means, 'o-', linewidth=2, markersize=6, label=label)
                 line_color = plot_line[0].get_color()
                 plt.fill_between(x_vals, mins, maxs, color=line_color, alpha=0.2, label=None)
-        plt.xlabel(param_name_global if param_name_global else 'Parametro', fontsize=14)
+        plt.xlabel(param_name_global if param_name_global else 'Parameter', fontsize=14)
         plt.xscale('symlog', linthresh=0.0001)
         plt.xticks(fontsize=14)
         plt.ylabel(metric, fontsize=14)
@@ -1093,10 +1093,10 @@ def plot_alpha_omega_comparison(file_paths, save_paths):
         print(f'  - Plot saved: {save_file}')
     print('--- Plotting process completed. ---')
 
-def print_analysis_list(title, string_list, param_name_guess='parametro'):
+def print_analysis_list(title, string_list, param_name_guess='parameter'):
     """Print a formatted list of analysis entries."""
     if not string_list:
-        print(f'    {title}: Ninguno.')
+        print(f'    {title}: None.')
         return
     print(f'    {title}:')
     grouped_items = defaultdict(list)
@@ -1113,16 +1113,16 @@ def print_analysis_list(title, string_list, param_name_guess='parametro'):
             display_name = name_match.group(1).strip()
             grouped_items[param_value].append(display_name)
         else:
-            grouped_items['_formato_desconocido_'].append(s)
-    sorted_param_values = sorted([k for k in grouped_items.keys() if k != '_formato_desconocido_'])
+            grouped_items['_unknown_format'].append(s)
+    sorted_param_values = sorted([k for k in grouped_items.keys() if k != '_unknown_format'])
     for param_value in sorted_param_values:
         names_list = grouped_items[param_value]
         print(f'      - For {param_name_found} = {param_value}:')
         for name in names_list:
             print(f'        - {name}')
-    if '_formato_desconocido_' in grouped_items:
+    if '_unknown_format' in grouped_items:
         print(f'      - With unrecognized format:')
-        for name in grouped_items['_formato_desconocido_']:
+        for name in grouped_items['_unknown_format']:
             print(f'        - {name}')
 
 def delete_outputs(directories_outputs, bases_file_path):
@@ -1146,7 +1146,7 @@ def delete_outputs(directories_outputs, bases_file_path):
         print(f'Error: Could not find the base file: {bases_file_path}')
         return
     except Exception as e:
-        print(f' Error al leer the file {bases_file_path}: {e}')
+        print(f' Error reading the file {bases_file_path}: {e}')
         return
     if not base_names_to_delete:
         print(f"The file '{bases_file_path}' was empty or did not contain valid lines. Nothing was deleted.")
@@ -1169,7 +1169,7 @@ def delete_outputs(directories_outputs, bases_file_path):
                     print(f'  -  Deleted file: {os.path.basename(f_to_delete)}')
                     total_deleteds += 1
                 except OSError as e:
-                    print(f'  -  Error al delete {os.path.basename(f_to_delete)}: {e}')
+                    print(f'  -  Error deleting {os.path.basename(f_to_delete)}: {e}')
     print(f'\n--- Process completed. Total deleted files: {total_deleteds} ---')
 
 def extract_bicubic_and_subgrid_metrics_from_logs(subgrid_files, bicubic_files, number_of_samples_max=None):
@@ -1358,7 +1358,7 @@ def extract_study_metrics(log_files_dict, save_path, number_of_samples_max=50, c
     metric_keys = ['time', 'mae_global', 'masked_mae_global', 'vol_err_global', 'csi_global', 'mae_real', 'masked_mae_real', 'vol_err_real', 'csi_real']
     final_results = {key: defaultdict(list) for key in metric_keys}
     for group_name, file_list in log_files_dict.items():
-        print(f'Procesando grupo: {group_name} ({len(file_list)} files)')
+        print(f'Processing group: {group_name} ({len(file_list)} files)')
         group_simulations = []
         for file in file_list:
             parsed_data = _parse_file(file)
@@ -1418,7 +1418,7 @@ def extract_study_metrics(log_files_dict, save_path, number_of_samples_max=50, c
             with open(avg_avg_file_path, 'w') as f:
                 f.write('=== MEAN OF MEANS (GLOBAL AVERAGE) ===\n')
                 f.write('Arithmetic average of the means for each group.\n')
-                f.write(f'Grupos considerados: {list(log_files_dict.keys())}\n\n')
+                f.write(f'Groups considered: {list(log_files_dict.keys())}\n\n')
                 f.write(f"{'METRIC':<25} | {'MEAN OF MEANS':<15}\n")
                 f.write('-' * 45 + '\n')
                 for metric in metric_keys:
@@ -1556,13 +1556,13 @@ def plot_model_metrics(model_metrics: list[str], labels: list[str], save_path: s
             if plot_averages:
                 ax_csi.axhline(y=np.nanmean(csi_percent), color='red', linestyle='--', linewidth=2, alpha=0.7, label=f'Mean value: {np.nanmean(csi_percent):.2f} %')
                 ax_csi.axhline(y=np.nanmean(csi_percent[15:]), color='red', linestyle=':', linewidth=2, alpha=0.7, label=f'Mean from hour 8: {np.nanmean(csi_percent[15:]):.2f} %')
-            print(f'Procesado correctamente: {label} ({os.path.basename(file_path)})')
+            print(f'Processed successfully: {label} ({os.path.basename(file_path)})')
         except FileNotFoundError:
-            print(f'[ERROR] File no encontrado: {file_path}. Saltando.')
+            print(f'[ERROR] File not found: {file_path}. Skipping.')
         except IndexError:
             print(f'[ERROR] Insufficient data or incorrect format in: {file_path}. At least 3 columns were expected.')
         except Exception as e:
-            print(f'[ERROR] Error inesperado al procesar {file_path}: {e}')
+            print(f'[ERROR] Unexpected error while processing {file_path}: {e}')
     axins_csi.set_xlim(0, 5)
     all_y_zoom = []
     for file_path in model_metrics:
