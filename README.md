@@ -22,7 +22,9 @@ Users can either run the example workflow or inspect the provided results direct
 │       ├── cli.py                   # Distributed training/evaluation entry point
 │       ├── models.py                # U-Net models, losses, training, and evaluation code
 │       ├── data_preparation.py      # Data loading, preprocessing, splitting, normalization
-│       └── data_postprocessing.py   # Visualization, plotting, and result-analysis utilities
+│       ├── data_postprocessing.py   # Visualization, plotting, and result-analysis utilities
+│       └── analysis.py              # Standalone log-parsing and parameter-study utilities
+├── tests/                           # Unit tests for the pure helper functions
 ├── pyproject.toml
 ├── requirements.txt
 ├── CITATION.cff
@@ -183,13 +185,22 @@ Depending on the enabled config flags, the workflow can produce:
 
 The provided `results/example1/` directory shows the expected output structure for the bundled example.
 
+## Tests
+
+Unit tests cover the pure helper functions (metric reduction and table printing, wet-area computation, configuration parsing, patch stitching, ASCII grid export, and evaluation bookkeeping). They run on CPU and require neither a GPU nor MPI:
+```bash
+python -m pip install pytest
+python -m pytest tests/
+```
+
 ## Assumptions and Limitations
 
 - The entry point (`src/floodsr/cli.py`) is designed for GPU-based distributed execution using PyTorch DDP. CPU-only execution is not supported by the current entry point.
 - The code expects raster inputs as text files and loads tensors in NHWC layout: `(N, H, W, C)`.
 - Config files are parsed as Python literals where possible; paths and strings should be quoted.
 - Exact retraining results may differ across hardware, PyTorch/CUDA versions, and distributed settings. Use the provided checkpoint to inspect or regenerate outputs from the included trained model.
-- Some utility functions in `data_preparation.py` and `data_postprocessing.py` are standalone preprocessing or analysis helpers and are not part of the main `example1` execution path.
+- Training reproducibility is controlled by the `REPRODUCIBILITY` config flag. When `True`, Python/NumPy/PyTorch seeds are fixed and deterministic algorithm variants are enabled before training. It is `False` in the bundled example, matching how the provided checkpoint was produced; enabling it changes the training trajectory.
+- Exploratory analysis helpers for parsing experiment logs, aggregating metrics across runs, and detecting outliers live in `src/floodsr/analysis.py`. They support the parameter studies but are not part of the main `example1` execution path.
 
 ## Citation
 
