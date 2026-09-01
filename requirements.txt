@@ -1,7 +1,13 @@
+# Core dependencies. The project was tested with Python 3.12 and the PyTorch
+# versions listed in the README "Tested Environments" table.
 numpy
 scipy
 scikit-learn
 matplotlib
-torch
-mpi4py
 psutil
+torch>=2.5
+
+# Optional: only needed for multi-GPU runs launched with MPI.
+# Installing mpi4py requires MPI headers/libraries (e.g. OpenMPI or MPICH)
+# to be available on the system.
+mpi4py

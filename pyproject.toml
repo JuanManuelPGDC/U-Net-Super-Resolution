@@ -11,8 +11,12 @@ requires-python = ">=3.10"
 license = {file = "LICENSE"}
 dependencies = [
   "torch", "numpy", "scipy", "scikit-learn",
-  "matplotlib", "mpi4py", "psutil",
+  "matplotlib", "psutil",
 ]
+
+[project.optional-dependencies]
+# Only needed for multi-GPU runs launched with MPI (requires MPI headers).
+mpi = ["mpi4py"]
 
 [project.scripts]
 floodsr = "floodsr.cli:cli_entry"

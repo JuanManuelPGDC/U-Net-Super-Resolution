@@ -3,7 +3,10 @@ import torch.distributed as dist
 import os
 import argparse
 import numpy as np
-from mpi4py import MPI
+try:
+    from mpi4py import MPI
+except ImportError:  # mpi4py is optional; single-process runs work without it
+    MPI = None
 from torch.utils.data import DataLoader, TensorDataset
 from .models import (
     MAEMSELoss,
@@ -567,6 +570,15 @@ def main(global_rank, local_rank, world_size, args, comm):
         if dist.is_initialized():
             dist.destroy_process_group() # cleanup
 
+class _SingleProcessComm:
+    """Minimal stand-in for MPI.COMM_WORLD when mpi4py is not installed."""
+    def Get_size(self):
+        return 1
+    def Get_rank(self):
+        return 0
+    def bcast(self, obj, root=0):
+        return obj
+
 def cli_entry():
     parser = argparse.ArgumentParser(description='Run Multi-GPU U-Net model')
     parser.add_argument('--config', type=str, required=True,
@@ -574,11 +586,17 @@ def cli_entry():
     parser.add_argument("--master_addr", type=str, required=True)
     parser.add_argument("--master_port", type=str, required=True)
     args = parser.parse_args()
-    
+
     num_gpus_per_node = torch.cuda.device_count()
-    comm = MPI.COMM_WORLD
-    world_size = comm.Get_size()
-    global_rank = rank = comm.Get_rank()
+    if MPI is not None:
+        comm = MPI.COMM_WORLD
+        world_size = comm.Get_size()
+        global_rank = rank = comm.Get_rank()
+    else:
+        comm = _SingleProcessComm()
+        world_size = 1
+        global_rank = rank = 0
+        print("mpi4py not found: running in single-process mode.")
     local_rank = int(rank) % int(num_gpus_per_node)
     
     # Environment variables for NCCL

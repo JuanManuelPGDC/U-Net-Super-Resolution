@@ -17,15 +17,17 @@ Users can either run the example workflow or inspect the provided results direct
 │   └── example1_norm_params.pt      # Normalization parameters
 ├── results/
 │   └── example1/                    # Provided output plots, arrays, metrics, and history
-├── data_preparation.py              # Data loading, preprocessing, splitting, normalization
-├── data_postprocessing.py           # Visualization, plotting, and result-analysis utilities
-├── main.py                          # Distributed training/evaluation entry point
-├── unet_model.py                    # U-Net models, losses, training, and evaluation code
+├── src/
+│   └── floodsr/
+│       ├── cli.py                   # Distributed training/evaluation entry point
+│       ├── models.py                # U-Net models, losses, training, and evaluation code
+│       ├── data_preparation.py      # Data loading, preprocessing, splitting, normalization
+│       └── data_postprocessing.py   # Visualization, plotting, and result-analysis utilities
+├── pyproject.toml
 ├── requirements.txt
 ├── CITATION.cff
 ├── README.md
 └── LICENSE
-
 ```
 
 ## Requirements
@@ -37,11 +39,11 @@ The project has been tested with Python 3.12, but it should also work with Pytho
 - SciPy
 - scikit-learn
 - Matplotlib
-- mpi4py
 - psutil
+- mpi4py (optional: only needed for multi-GPU runs)
 
 The main workflow uses PyTorch Distributed Data Parallel (DDP) with the NCCL backend and is intended for GPU execution.
-For multi-GPU runs, launch one process per GPU.
+Single-GPU runs work directly with the `floodsr` command; for multi-GPU runs, launch one process per GPU with MPI.
 
 ## Installation
 
@@ -51,8 +53,11 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+python -m pip install .
 ```
+The last command installs the `floodsr` package and the `floodsr` command-line entry point.
 If the default PyTorch package is not suitable for your hardware, install the appropriate PyTorch build (CUDA for NVIDIA GPUs or ROCm for AMD GPUs) following the official PyTorch installation instructions before installing the remaining dependencies.
+For multi-GPU runs, `mpi4py` must also be installed, which requires MPI headers and libraries (e.g. OpenMPI or MPICH) on the system.
 
 ## Tested Environments
 
@@ -133,7 +138,7 @@ DO_TRAINING=False
 ```
 Then run on a single GPU:
 ```bash
-python3 main.py \
+floodsr \
   --config cfg/example1_eval.txt \
   --master_addr 127.0.0.1 \
   --master_port 29500
@@ -149,14 +154,14 @@ EPOCHS=2000
 ```
 Run:
 ```bash
-python3 main.py \
+floodsr \
   --config cfg/example1.txt \
   --master_addr 127.0.0.1 \
   --master_port 29500
 ```
 For multiple GPUs, use MPI with one process per GPU, for example (4 GPUs):
 ```bash
-mpirun -n 4 python3 main.py \
+mpirun -n 4 floodsr \
   --config cfg/example1.txt \
   --master_addr 127.0.0.1 \
   --master_port 29500
@@ -180,7 +185,7 @@ The provided `results/example1/` directory shows the expected output structure f
 
 ## Assumptions and Limitations
 
-- `main.py` is designed for GPU-based distributed execution using PyTorch DDP. CPU-only execution is not supported by the current entry point.
+- The entry point (`src/floodsr/cli.py`) is designed for GPU-based distributed execution using PyTorch DDP. CPU-only execution is not supported by the current entry point.
 - The code expects raster inputs as text files and loads tensors in NHWC layout: `(N, H, W, C)`.
 - Config files are parsed as Python literals where possible; paths and strings should be quoted.
 - Exact retraining results may differ across hardware, PyTorch/CUDA versions, and distributed settings. Use the provided checkpoint to inspect or regenerate outputs from the included trained model.
