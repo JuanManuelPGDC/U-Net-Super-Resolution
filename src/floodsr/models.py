@@ -13,6 +13,10 @@ import os
 import pickle
 import time
 
+# Batch size used for evaluation loaders. It only affects speed/memory, not
+# metric values, but the returned batch count depends on it.
+EVALUATION_BATCH_SIZE = 8
+
 # Custom neural-network layers
 class ResizeWithBicubic(nn.Module):
     """Upsamples NHWC tensors to a target size using bicubic interpolation."""
@@ -1030,6 +1034,8 @@ def evaluate_model(model, criterion, X_test, y_test, z_fine_test,
                            NUMBER_OF_SUBDOMAINS=None):
     """
     Evaluates the model and reference methods, returning sums and counters for distributed reduction.
+    The fourth return value is the number of batches processed by this rank, needed to
+    average the summed loss across ranks.
     z_fine_test is unused.
     save_predictions does not actually save predictions in this function.
     """
@@ -1041,9 +1047,10 @@ def evaluate_model(model, criterion, X_test, y_test, z_fine_test,
     y_test_tensor = y_test.to(device)
 
     test_dataset = torch.utils.data.TensorDataset(X_test_coarse_tensor, X_test_topo_tensor, y_test_tensor)
-    test_loader = torch.utils.data.DataLoader(test_dataset, batch_size=8, shuffle=False)
+    test_loader = torch.utils.data.DataLoader(test_dataset, batch_size=EVALUATION_BATCH_SIZE, shuffle=False)
 
     # Initialize metric accumulators.
+    num_batches = 0
     loss_sum_model, sum_sq_err_model, sum_abs_err_model, count_total_model = 0.0, 0.0, 0.0, 0
     sum_sq_err_masked_model, sum_abs_err_masked_model, count_masked_model = 0.0, 0.0, 0
     vol_rel_error_sum_model, valid_vol_count_model = 0.0, 0
@@ -1082,6 +1089,7 @@ def evaluate_model(model, criterion, X_test, y_test, z_fine_test,
 
     with torch.no_grad():
         for batch_idx, (coarse_batch, topo_batch_orig, fine_batch_orig) in enumerate(test_loader):
+            num_batches += 1
             outputs = model(coarse_batch, topo_batch_orig)
             fine_batch = fine_batch_orig.clone()
 
@@ -1256,4 +1264,4 @@ def evaluate_model(model, criterion, X_test, y_test, z_fine_test,
                        vol_rel_error_sum_bicubic, float(valid_vol_count_bicubic),
                        float(TP_bicubic), float(FP_bicubic), float(FN_bicubic))
 
-    return model_metrics, subgrid_metrics, bicubic_metrics
+    return model_metrics, subgrid_metrics, bicubic_metrics, num_batches

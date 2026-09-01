@@ -38,6 +38,10 @@ from .data_postprocessing import (
     visualize_predictions,
 )
 
+# Batch size for the real-case inference loop used to produce plots. It only
+# affects speed/memory, not outputs.
+PREDICTION_BATCH_SIZE = 4
+
 
 def main(global_rank, local_rank, world_size, args, comm):
     try:
@@ -63,6 +67,10 @@ def main(global_rank, local_rank, world_size, args, comm):
         THRESHOLD = config.get('THRESHOLD', 0.001)
         TOTAL_PIXELS_TO_CROP_ON_EACH_DIM = config.get('TOTAL_PIXELS_TO_CROP_ON_EACH_DIM', None)
         CELLSIZE_RATIO = config.get('CELLSIZE_RATIO', None)
+        CELLSIZE_FINE = config.get('CELLSIZE_FINE', 30)
+        N_VISUALIZATION_SAMPLES = config.get('N_VISUALIZATION_SAMPLES', 5)
+        VISUALIZATION_REAL_CASE_INDICES = config.get('VISUALIZATION_REAL_CASE_INDICES', [0, 1, 2, 3, 7, 239])
+        REAL_CASE_ERROR_PLOT_INDICES = config.get('REAL_CASE_ERROR_PLOT_INDICES', [0, 59, 119, 179, 239])
         GROUPING_PARAMETER_FOR_SUBGRID_ROWS = config.get('GROUPING_PARAMETER_FOR_SUBGRID_ROWS', 1)
         GROUPING_PARAMETER_FOR_SUBGRID_COLUMNS = config.get('GROUPING_PARAMETER_FOR_SUBGRID_COLUMNS', 1)
         SEED = config.get('SEED', 795236)
@@ -279,7 +287,7 @@ def main(global_rank, local_rank, world_size, args, comm):
         model.module.load_state_dict(checkpoint)
 
         # Evaluate model
-        model_metrics_tuple, subgrid_metrics_tuple, bicubic_metrics_tuple = evaluate_model(
+        model_metrics_tuple, subgrid_metrics_tuple, bicubic_metrics_tuple, n_batches_test = evaluate_model(
             model, criterion,
             X_test_normalized, y_test_norm, z_fine_test_norm,
             log1p_exp1m_transform=LOG1P_EXP1M_TRANSFORM,
@@ -300,14 +308,16 @@ def main(global_rank, local_rank, world_size, args, comm):
         model_metrics = torch.tensor(model_metrics_tuple, device=device)
         subgrid_metrics = torch.tensor(subgrid_metrics_tuple, device=device)
         bicubic_metrics = torch.tensor(bicubic_metrics_tuple, device=device)
+        n_batches_tensor = torch.tensor(float(n_batches_test), device=device)
 
         if dist.is_initialized():
             dist.all_reduce(model_metrics, op=dist.ReduceOp.SUM)
             dist.all_reduce(subgrid_metrics, op=dist.ReduceOp.SUM)
             dist.all_reduce(bicubic_metrics, op=dist.ReduceOp.SUM)
+            dist.all_reduce(n_batches_tensor, op=dist.ReduceOp.SUM)
 
         if global_rank == 0:
-            n_batches = len(y_test_norm) / (32 * world_size) if len(y_test_norm) > 0 else 1
+            n_batches = max(1, int(n_batches_tensor.item()))
             model_m = reduce_metrics(model_metrics.tolist(), n_batches=n_batches, has_loss=True)
             subgrid_m = reduce_metrics(subgrid_metrics.tolist(), has_loss=False)
             bicubic_m = reduce_metrics(bicubic_metrics.tolist(), has_loss=False)
@@ -327,7 +337,7 @@ def main(global_rank, local_rank, world_size, args, comm):
                     cell_size_ratio=CELLSIZE_RATIO,
                     log1p_exp1m_transform=LOG1P_EXP1M_TRANSFORM,
                     normalization_parameters=norm_params,
-                    n_samples=5,
+                    n_samples=N_VISUALIZATION_SAMPLES,
                     device=device,
                     seed=SEED,
                     clip_value_min=CLIP_VALUE_MIN,
@@ -352,7 +362,7 @@ def main(global_rank, local_rank, world_size, args, comm):
                 )
 
                 if y_real_case is not None:
-                    model_metrics_tuple, subgrid_metrics_tuple, bicubic_metrics_tuple = evaluate_model(
+                    model_metrics_tuple, subgrid_metrics_tuple, bicubic_metrics_tuple, n_batches_real = evaluate_model(
                         model, criterion, X_real_case, y_real_case, z_fine_real_case,
                         log1p_exp1m_transform=LOG1P_EXP1M_TRANSFORM,
                         normalization_parameters=norm_params,
@@ -369,8 +379,7 @@ def main(global_rank, local_rank, world_size, args, comm):
                         NUMBER_OF_SUBDOMAINS=NUMBER_OF_SUBDOMAINS
                     )
 
-                    n_batches = len(y_real_case) / 32
-                    model_m = reduce_metrics(model_metrics_tuple, n_batches=n_batches, has_loss=True)
+                    model_m = reduce_metrics(model_metrics_tuple, n_batches=max(1, n_batches_real), has_loss=True)
                     subgrid_m = reduce_metrics(subgrid_metrics_tuple, has_loss=False)
                     bicubic_m = reduce_metrics(bicubic_metrics_tuple, has_loss=False)
 
@@ -384,7 +393,7 @@ def main(global_rank, local_rank, world_size, args, comm):
                         cell_size_ratio=CELLSIZE_RATIO,
                         log1p_exp1m_transform=LOG1P_EXP1M_TRANSFORM,
                         normalization_parameters=norm_params,
-                        n_samples=6,
+                        n_samples=N_VISUALIZATION_SAMPLES,
                         device=device,
                         seed=SEED,
                         clip_value_min=CLIP_VALUE_MIN,
@@ -392,7 +401,7 @@ def main(global_rank, local_rank, world_size, args, comm):
                         error_threshold=THRESHOLD,
                         grouping_parameter_for_subgrid_rows=GROUPING_PARAMETER_FOR_SUBGRID_ROWS,
                         grouping_parameter_for_subgrid_cols=GROUPING_PARAMETER_FOR_SUBGRID_COLUMNS,
-                        specific_indices=[0, 1, 2, 3, 7, 239],  # Indices of specific time steps to visualize
+                        specific_indices=VISUALIZATION_REAL_CASE_INDICES,  # Time steps to visualize
                         PATCH_BASED_MAPPING=PATCH_BASED_MAPPING,
                         NUMBER_OF_SUBDOMAINS=NUMBER_OF_SUBDOMAINS,
                         NUMBER_OF_COLUMNS_IN_SUBDOMAINS=NUMBER_OF_COLUMNS_IN_SUBDOMAINS
@@ -404,7 +413,7 @@ def main(global_rank, local_rank, world_size, args, comm):
                 y_real_case_np = y_real_case.cpu().numpy()
 
                 dataset = TensorDataset(X_real_case[0], X_real_case[1])
-                loader = DataLoader(dataset, batch_size=4, shuffle=False)
+                loader = DataLoader(dataset, batch_size=PREDICTION_BATCH_SIZE, shuffle=False)
 
                 preds_list = []
                 bicubic_list = []
@@ -476,7 +485,7 @@ def main(global_rank, local_rank, world_size, args, comm):
                         savepath=VISUALIZATION_SAVE_PATH + '_RealCase_histogram_errors.png'
                     )
         
-                indices_interest = [0, 59, 119, 179, 239]
+                indices_interest = REAL_CASE_ERROR_PLOT_INDICES
                 for index in indices_interest:
                     scatter_plot_sim_vs_pred(
                         sim_points=y_real_case_np_cropped[index].flatten(),
@@ -503,7 +512,7 @@ def main(global_rank, local_rank, world_size, args, comm):
                     savepath=VISUALIZATION_SAVE_PATH + '_RealCase_confusion.png'
                 )
 
-                cellsize = 30
+                cellsize = CELLSIZE_FINE
                 n_timesteps = y_real_case_np_cropped.shape[0]
 
                 print(f"\nCalculating wet area for {n_timesteps} timesteps...")

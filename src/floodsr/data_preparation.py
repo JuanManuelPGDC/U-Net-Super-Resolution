@@ -603,16 +603,20 @@ def load_info_model(config_path):
     """Loads key-value model configuration entries from a text file."""
     config = {}
     with open(config_path, 'r') as file:
-        for line in file:
+        for line_number, line in enumerate(file, start=1):
             line = line.strip()
             if not line or line.startswith('#'):
                 continue  # Skip empty lines and comments
+            if '=' not in line:
+                print(f"Warning: ignoring malformed line {line_number} in {config_path} (no '='): {line}")
+                continue
             key, value = line.split('=', 1)
             key = key.strip()
             value = value.strip()
             try:
                 config[key] = ast.literal_eval(value)
             except Exception:
+                print(f"Warning: could not parse '{key}={value}' (line {line_number} of {config_path}) as a Python literal; keeping the raw string.")
                 config[key] = value  # If literal parsing fails, keep the raw string value
     return config
 

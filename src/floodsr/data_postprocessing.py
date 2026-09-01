@@ -59,33 +59,33 @@ def save_file_as_ascii_grids(initial_filepath, xllcorner, yllcorner, cell_size, 
             for row in grid:
                 f.write(' '.join((str(x) if not np.isnan(x) else str(NODATA_value) for x in row)) + '\n')
 
+def stitch_tensor(tensor_flat, n_samples, n_subs, n_cols):
+    """Stitch flattened image patches into complete maps."""
+    if n_cols is None:
+        raise ValueError('n_cols is required')
+    n_rows = n_subs // n_cols
+    stitched_list = []
+    for i in range(n_samples):
+        patches = tensor_flat[i * n_subs:(i + 1) * n_subs]
+        rows_images = []
+        for r in range(n_rows):
+            row_patches = patches[r * n_cols:(r + 1) * n_cols]
+            if len(row_patches) > 0:
+                row_img = torch.cat(list(row_patches), dim=1)
+                rows_images.append(row_img)
+        if rows_images:
+            full_img = torch.cat(rows_images, dim=0)
+            stitched_list.append(full_img)
+    if not stitched_list:
+        raise ValueError('No stitched images could be created because the list is empty.')
+    return torch.stack(stitched_list, dim=0)
+
+def natural_key(s):
+    """Return a key for natural filename sorting."""
+    return [int(t) if t.isdigit() else t.lower() for t in re.split('(\\d+)', os.path.basename(s))]
+
 def load_and_stitch_and_plot_tensors_from_files(folders_to_search_list, file_pattern_list, n_samples, n_subs, n_cols, title_list, cmap_list, save_path='./stitched_predictions_plots'):
     """Load patch files, stitch them into full maps, and save comparison plots."""
-
-    def natural_key(s):
-        """Return a key for natural filename sorting."""
-        return [int(t) if t.isdigit() else t.lower() for t in re.split('(\\d+)', os.path.basename(s))]
-
-    def stitch_tensor(tensor_flat, n_samples, n_subs, n_cols):
-        """Stitch flattened image patches into complete maps."""
-        if n_cols is None:
-            raise ValueError('n_cols is required')
-        n_rows = n_subs // n_cols
-        stitched_list = []
-        for i in range(n_samples):
-            patches = tensor_flat[i * n_subs:(i + 1) * n_subs]
-            rows_images = []
-            for r in range(n_rows):
-                row_patches = patches[r * n_cols:(r + 1) * n_cols]
-                if len(row_patches) > 0:
-                    row_img = torch.cat(list(row_patches), dim=1)
-                    rows_images.append(row_img)
-            if rows_images:
-                full_img = torch.cat(rows_images, dim=0)
-                stitched_list.append(full_img)
-        if not stitched_list:
-            raise ValueError('No stitched images could be created because the list is empty.')
-        return torch.stack(stitched_list, dim=0)
     stitched_tensors_per_variable = []
     if len(folders_to_search_list) != n_subs:
         print(f' Warning: Found {len(folders_to_search_list)} folders but n_subs={n_subs}. Make sure they match spatially.')

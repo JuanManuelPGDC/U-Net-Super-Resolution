@@ -1,4 +1,4 @@
-Name='example1"
+Name='example1'
 
 DO_TRAINING=True
 REPRODUCIBILITY=False
@@ -7,7 +7,7 @@ SAVE_PREDICTIONS=False
 PREDICTIONS_OF_REAL_CASE=True
 VISUALIZE_PREDICTIONS=True
 
-FIRST_LAYER='SG' # 'SG' o 'BI' (SubGrid or Bicubic Interpolation)
+FIRST_LAYER='SG' # 'SG' or 'BI' (SubGrid or Bicubic Interpolation)
 
 WHICH_LOSS='MAESoftCSILoss'
 ALPHA_CSI=0.001
@@ -36,6 +36,11 @@ GROUPING_PARAMETER_FOR_SUBGRID_ROWS=1
 GROUPING_PARAMETER_FOR_SUBGRID_COLUMNS=1
 
 SEED=123456
+
+# VISUALIZATION OPTIONS
+N_VISUALIZATION_SAMPLES=5 # number of random test-set samples to plot
+VISUALIZATION_REAL_CASE_INDICES=[0, 1, 2, 3, 7, 239] # real-case time steps to plot
+REAL_CASE_ERROR_PLOT_INDICES=[0, 59, 119, 179, 239] # real-case time steps for scatter/histogram plots
 
 CLIP_VALUE_MIN=0.
 CLIP_VALUE_MAX=None
