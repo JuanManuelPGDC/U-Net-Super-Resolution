@@ -6,8 +6,21 @@ type: software
 authors:
   - family-names: Pérez García de Carellán
     given-names: Juan Manuel
+    affiliation: University of Zaragoza
 
-affiliation: University of Zaragoza
+abstract: >-
+  PyTorch code for training and evaluating U-Net models that downscale
+  coarse hydraulic simulation depth maps to fine-grid flood depth
+  predictions using fine-resolution topographic features. Includes a
+  complete bundled example with configuration, input data, a trained
+  model, and expected output figures and metrics.
+
+keywords:
+  - deep learning
+  - super-resolution
+  - flood modelling
+  - U-Net
+  - hydraulics
 
 license: MIT
 
@@ -15,3 +28,14 @@ repository-code: https://github.com/JuanManuelPGDC/U-Net-Super-Resolution.git
 
 version: 1.0.2
 date-released: 2026-09-01
+
+# Once the associated publication is accepted, reference it here so
+# citation tools offer the paper alongside this software, e.g.:
+# preferred-citation:
+#   title: "<Paper title>"
+#   authors:
+#     - family-names: ...
+#   type: article
+#   journal: "<Journal>"
+#   year: 2026
+#   doi: "<paper DOI>"

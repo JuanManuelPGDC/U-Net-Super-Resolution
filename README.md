@@ -118,6 +118,17 @@ Contains the trained checkpoint and normalization parameters for `example1`:
 
 Most plots also have corresponding `.txt` arrays where the code saved numeric outputs.
 
+### Provided Metrics (Real Case)
+
+The bundled results include per-time-step metrics for the 240 real-case predictions in `results/example1/results_RealCase_detailed_metrics_per_image.txt`, computed with a flood threshold of 0.01 m:
+
+| Metric             | Value                  |
+|--------------------|------------------------|
+| Mean per-image MAE | 0.068 m (max 0.270 m)  |
+| Mean per-image CSI | 0.801                  |
+
+These are the metrics of the provided checkpoint on the bundled real case. They are regenerated (and the global test-set metrics printed to stdout) when following Option 2 below.
+
 ## Running `example1`
 
 Run commands from the repository root.
