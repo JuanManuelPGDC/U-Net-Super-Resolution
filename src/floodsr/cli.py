@@ -5,7 +5,7 @@ import argparse
 import numpy as np
 from mpi4py import MPI
 from torch.utils.data import DataLoader, TensorDataset
-from unet_model import (
+from .models import (
     MAEMSELoss,
     MAEMassConservationAndWetDryLoss,
     MAESoftCSILoss,
@@ -18,7 +18,7 @@ from unet_model import (
     set_seed,
     train_unet,
 )
-from data_preparation import (
+from .data_preparation import (
     diagnose_all_data,
     load_and_split_all_data_paths,
     load_info_model,
@@ -27,11 +27,13 @@ from data_preparation import (
     prepare_real_case_inputs,
     print_memory_usage,
 )
-from data_postprocessing import (
+from .data_postprocessing import (
     compute_wet_area,
     confusion_matrix_sim_vs_pred,
     histogram_errors_plot_sim_vs_pred,
     plot_wet_area_vs_time,
+    print_metrics_table,
+    reduce_metrics,
     scatter_plot_sim_vs_pred,
     visualize_predictions,
 )
@@ -62,7 +64,7 @@ def main(global_rank, local_rank, world_size, args, comm):
         TOTAL_PIXELS_TO_CROP_ON_EACH_DIM = config.get('TOTAL_PIXELS_TO_CROP_ON_EACH_DIM', None)
         CELLSIZE_RATIO = config.get('CELLSIZE_RATIO', None)
         GROUPING_PARAMETER_FOR_SUBGRID_ROWS = config.get('GROUPING_PARAMETER_FOR_SUBGRID_ROWS', 1)
-        GROUPING_PARAMETER_FOR_SUBGRID_COLS = config.get('GROUPING_PARAMETER_FOR_SUBGRID_COLS', 1)
+        GROUPING_PARAMETER_FOR_SUBGRID_COLUMNS = config.get('GROUPING_PARAMETER_FOR_SUBGRID_COLUMNS', 1)
         SEED = config.get('SEED', 795236)
         CLIP_VALUE_MIN = config.get('CLIP_VALUE_MIN', None)
         CLIP_VALUE_MAX = config.get('CLIP_VALUE_MAX', None)
@@ -199,7 +201,7 @@ def main(global_rank, local_rank, world_size, args, comm):
                 output_channels=output_channels,
                 fine_grid_topographic_features=fine_grid_topographic_features,
                 group_size_rows=GROUPING_PARAMETER_FOR_SUBGRID_ROWS,
-                group_size_cols=GROUPING_PARAMETER_FOR_SUBGRID_COLS
+                group_size_cols=GROUPING_PARAMETER_FOR_SUBGRID_COLUMNS
             ).to(device)
         elif FIRST_LAYER == 'BI':
             if global_rank == 0:
@@ -287,7 +289,7 @@ def main(global_rank, local_rank, world_size, args, comm):
             clip_value_min=CLIP_VALUE_MIN,
             clip_value_max=CLIP_VALUE_MAX,
             grouping_parameter_for_subgrid_rows=GROUPING_PARAMETER_FOR_SUBGRID_ROWS,
-            grouping_parameter_for_subgrid_cols=GROUPING_PARAMETER_FOR_SUBGRID_COLS,
+            grouping_parameter_for_subgrid_cols=GROUPING_PARAMETER_FOR_SUBGRID_COLUMNS,
             save_txt_with_metrics=False,
             save_predictions=SAVE_PREDICTIONS,
             predictions_save_path=VISUALIZATION_SAVE_PATH,
@@ -305,71 +307,12 @@ def main(global_rank, local_rank, world_size, args, comm):
             dist.all_reduce(bicubic_metrics, op=dist.ReduceOp.SUM)
 
         if global_rank == 0:
-            
-            # UNet Model
-            (loss_sum, sum_sq_err, sum_abs_err, count_total,
-            sum_sq_err_masked, sum_abs_err_masked, count_masked,
-            vol_rel_error_sum, valid_vol_count,
-            TP, FP, FN) = model_metrics.tolist()
-            
             n_batches = len(y_test_norm) / (32 * world_size) if len(y_test_norm) > 0 else 1
-            avg_loss_model = loss_sum / max(1, n_batches)
-            avg_mse_model = sum_sq_err / max(1, count_total)
-            avg_mae_model = sum_abs_err / max(1, count_total)
-            avg_masked_mse_model = sum_sq_err_masked / max(1, count_masked)
-            avg_masked_mae_model = sum_abs_err_masked / max(1, count_masked)
-            avg_vol_rel_error_model = (vol_rel_error_sum / max(1, valid_vol_count)) * 100
-            FAR_model = FP / (TP + FP) * 100 if (TP + FP) > 0 else 0.0
-            HIT_model = TP / (TP + FN) * 100 if (TP + FN) > 0 else 0.0
-            CSI_model = TP / (TP + FP + FN) * 100 if (TP + FP + FN) > 0 else 0.0
+            model_m = reduce_metrics(model_metrics.tolist(), n_batches=n_batches, has_loss=True)
+            subgrid_m = reduce_metrics(subgrid_metrics.tolist(), has_loss=False)
+            bicubic_m = reduce_metrics(bicubic_metrics.tolist(), has_loss=False)
 
-            # Subgrid Interpolation
-            (sum_sq_err, sum_abs_err, count_total_sub,
-            sum_sq_err_masked, sum_abs_err_masked, count_masked,
-            vol_rel_error_sum, valid_vol_count,
-            TP, FP, FN) = subgrid_metrics.tolist()
-
-            avg_mse_subgrid = sum_sq_err / max(1, count_total)
-            avg_mae_subgrid = sum_abs_err / max(1, count_total)
-            avg_masked_mse_subgrid = sum_sq_err_masked / max(1, count_masked)
-            avg_masked_mae_subgrid = sum_abs_err_masked / max(1, count_masked)
-            avg_vol_rel_error_subgrid = (vol_rel_error_sum / max(1, valid_vol_count)) * 100
-            FAR_subgrid = FP / (TP + FP) * 100 if (TP + FP) > 0 else 0.0
-            HIT_subgrid = TP / (TP + FN) * 100 if (TP + FN) > 0 else 0.0
-            CSI_subgrid = TP / (TP + FP + FN) * 100 if (TP + FP + FN) > 0 else 0.0
-
-            # Bicubic Interpolation
-            (sum_sq_err, sum_abs_err, count_total_bic,
-            sum_sq_err_masked, sum_abs_err_masked, count_masked,
-            vol_rel_error_sum, valid_vol_count,
-            TP, FP, FN) = bicubic_metrics.tolist()
-            
-            avg_mse_bicubic = sum_sq_err / max(1, count_total)
-            avg_mae_bicubic = sum_abs_err / max(1, count_total)
-            avg_masked_mse_bicubic = sum_sq_err_masked / max(1, count_masked)
-            avg_masked_mae_bicubic = sum_abs_err_masked / max(1, count_masked)
-            avg_vol_rel_error_bicubic = (vol_rel_error_sum / max(1, valid_vol_count)) * 100
-            FAR_bicubic = FP / (TP + FP) * 100 if (TP + FP) > 0 else 0.0
-            HIT_bicubic = TP / (TP + FN) * 100 if (TP + FN) > 0 else 0.0
-            CSI_bicubic = TP / (TP + FP + FN) * 100 if (TP + FP + FN) > 0 else 0.0
-
-            print("\n" + "="*65)
-            print(" " * 22 + "Global Test Results")
-            print("="*65)
-            print(f"{'Metric':<20} | {'UNet Model':^12} | {'Subgrid':^12} | {'Bicubic':^12}")
-            print("-"*65)
-            print(f"{'Loss (Model Only)':<20} | {avg_loss_model:^12.6f} | {'N/A':^12} | {'N/A':^12}")
-            print(f"{'MSE':<20} | {avg_mse_model:^12.6f} | {avg_mse_subgrid:^12.6f} | {avg_mse_bicubic:^12.6f}")
-            print(f"{'MAE':<20} | {avg_mae_model:^12.6f} | {avg_mae_subgrid:^12.6f} | {avg_mae_bicubic:^12.6f}")
-            print(f"{'Masked MSE':<20} | {avg_masked_mse_model:^12.6f} | {avg_masked_mse_subgrid:^12.6f} | {avg_masked_mse_bicubic:^12.6f}")
-            print(f"{'Masked MAE':<20} | {avg_masked_mae_model:^12.6f} | {avg_masked_mae_subgrid:^12.6f} | {avg_masked_mae_bicubic:^12.6f}")
-            print(f"{'Volume Rel Err (%)':<20} | {avg_vol_rel_error_model:^12.2f} | {avg_vol_rel_error_subgrid:^12.2f} | {avg_vol_rel_error_bicubic:^12.2f}")
-            print("-"*65)
-            print(f"Metrics for threshold {THRESHOLD}:")
-            print(f"{'HIT (%)':<20} | {HIT_model:^12.2f} | {HIT_subgrid:^12.2f} | {HIT_bicubic:^12.2f}")
-            print(f"{'FAR (%)':<20} | {FAR_model:^12.2f} | {FAR_subgrid:^12.2f} | {FAR_bicubic:^12.2f}")
-            print(f"{'CSI (%)':<20} | {CSI_model:^12.2f} | {CSI_subgrid:^12.2f} | {CSI_bicubic:^12.2f}")
-            print("="*65 + "\n")
+            print_metrics_table("Global Test Results", model_m, subgrid_m, bicubic_m, THRESHOLD)
 
             if do_training:
                 plot_training_history(history, save_path=HISTORY_SAVE_PATH)
@@ -391,7 +334,7 @@ def main(global_rank, local_rank, world_size, args, comm):
                     clip_value_max=CLIP_VALUE_MAX,
                     error_threshold=THRESHOLD,
                     grouping_parameter_for_subgrid_rows=GROUPING_PARAMETER_FOR_SUBGRID_ROWS,
-                    grouping_parameter_for_subgrid_cols=GROUPING_PARAMETER_FOR_SUBGRID_COLS,
+                    grouping_parameter_for_subgrid_cols=GROUPING_PARAMETER_FOR_SUBGRID_COLUMNS,
                     specific_indices=None,
                     PATCH_BASED_MAPPING=False,
                     NUMBER_OF_SUBDOMAINS=NUMBER_OF_SUBDOMAINS,
@@ -418,7 +361,7 @@ def main(global_rank, local_rank, world_size, args, comm):
                         clip_value_min=CLIP_VALUE_MIN,
                         clip_value_max=CLIP_VALUE_MAX,
                         grouping_parameter_for_subgrid_rows=GROUPING_PARAMETER_FOR_SUBGRID_ROWS,
-                        grouping_parameter_for_subgrid_cols=GROUPING_PARAMETER_FOR_SUBGRID_COLS,
+                        grouping_parameter_for_subgrid_cols=GROUPING_PARAMETER_FOR_SUBGRID_COLUMNS,
                         save_txt_with_metrics=True,
                         save_predictions=SAVE_PREDICTIONS,
                         predictions_save_path=VISUALIZATION_SAVE_PATH + '_RealCase',
@@ -426,69 +369,12 @@ def main(global_rank, local_rank, world_size, args, comm):
                         NUMBER_OF_SUBDOMAINS=NUMBER_OF_SUBDOMAINS
                     )
 
-                    # UNet Model
-                    (loss_sum, sum_sq_err, sum_abs_err, count_total,
-                     sum_sq_err_masked, sum_abs_err_masked, count_masked,
-                     vol_rel_error_sum, valid_vol_count,
-                     TP, FP, FN) = model_metrics_tuple
-    
-                    avg_loss_model = loss_sum / max(1, len(y_real_case) / 32)
-                    avg_mse_model = sum_sq_err / max(1, count_total)
-                    avg_mae_model = sum_abs_err / max(1, count_total)
-                    avg_masked_mse_model = sum_sq_err_masked / max(1, count_masked)
-                    avg_masked_mae_model = sum_abs_err_masked / max(1, count_masked)
-                    avg_vol_rel_error_model = (vol_rel_error_sum / max(1, valid_vol_count)) * 100
-                    FAR_model = FP / (TP + FP) * 100 if (TP + FP) > 0 else 0.0
-                    HIT_model = TP / (TP + FN) * 100 if (TP + FN) > 0 else 0.0
-                    CSI_model = TP / (TP + FP + FN) * 100 if (TP + FP + FN) > 0 else 0.0
+                    n_batches = len(y_real_case) / 32
+                    model_m = reduce_metrics(model_metrics_tuple, n_batches=n_batches, has_loss=True)
+                    subgrid_m = reduce_metrics(subgrid_metrics_tuple, has_loss=False)
+                    bicubic_m = reduce_metrics(bicubic_metrics_tuple, has_loss=False)
 
-                    # Subgrid Interpolation
-                    (sum_sq_err, sum_abs_err, count_total,
-                     sum_sq_err_masked, sum_abs_err_masked, count_masked,
-                     vol_rel_error_sum, valid_vol_count,
-                     TP, FP, FN) = subgrid_metrics_tuple
-
-                    avg_mse_subgrid = sum_sq_err / max(1, count_total)
-                    avg_mae_subgrid = sum_abs_err / max(1, count_total)
-                    avg_masked_mse_subgrid = sum_sq_err_masked / max(1, count_masked)
-                    avg_masked_mae_subgrid = sum_abs_err_masked / max(1, count_masked)
-                    avg_vol_rel_error_subgrid = (vol_rel_error_sum / max(1, valid_vol_count)) * 100
-                    FAR_subgrid = FP / (TP + FP) * 100 if (TP + FP) > 0 else 0.0
-                    HIT_subgrid = TP / (TP + FN) * 100 if (TP + FN) > 0 else 0.0
-                    CSI_subgrid = TP / (TP + FP + FN) * 100 if (TP + FP + FN) > 0 else 0.0
-
-                    # Bicubic Interpolation
-                    (sum_sq_err, sum_abs_err, count_total,
-                     sum_sq_err_masked, sum_abs_err_masked, count_masked,
-                     vol_rel_error_sum, valid_vol_count,
-                     TP, FP, FN) = bicubic_metrics_tuple
-                     
-                    avg_mse_bicubic = sum_sq_err / max(1, count_total)
-                    avg_mae_bicubic = sum_abs_err / max(1, count_total)
-                    avg_masked_mse_bicubic = sum_sq_err_masked / max(1, count_masked)
-                    avg_masked_mae_bicubic = sum_abs_err_masked / max(1, count_masked)
-                    avg_vol_rel_error_bicubic = (vol_rel_error_sum / max(1, valid_vol_count)) * 100
-                    FAR_bicubic = FP / (TP + FP) * 100 if (TP + FP) > 0 else 0.0
-                    HIT_bicubic = TP / (TP + FN) * 100 if (TP + FN) > 0 else 0.0
-                    CSI_bicubic = TP / (TP + FP + FN) * 100 if (TP + FP + FN) > 0 else 0.0
-
-                    print("\n" + "="*65)
-                    print(" " * 22 + "Real Case Results")
-                    print("="*65)
-                    print(f"{'Metric':<20} | {'UNet Model':^12} | {'Subgrid':^12} | {'Bicubic':^12}")
-                    print("-"*65)
-                    print(f"{'Loss (Model Only)':<20} | {avg_loss_model:^12.6f} | {'N/A':^12} | {'N/A':^12}")
-                    print(f"{'MSE':<20} | {avg_mse_model:^12.6f} | {avg_mse_subgrid:^12.6f} | {avg_mse_bicubic:^12.6f}")
-                    print(f"{'MAE':<20} | {avg_mae_model:^12.6f} | {avg_mae_subgrid:^12.6f} | {avg_mae_bicubic:^12.6f}")
-                    print(f"{'Masked MSE':<20} | {avg_masked_mse_model:^12.6f} | {avg_masked_mse_subgrid:^12.6f} | {avg_masked_mse_bicubic:^12.6f}")
-                    print(f"{'Masked MAE':<20} | {avg_masked_mae_model:^12.6f} | {avg_masked_mae_subgrid:^12.6f} | {avg_masked_mae_bicubic:^12.6f}")
-                    print(f"{'Volume Rel Err (%)':<20} | {avg_vol_rel_error_model:^12.2f} | {avg_vol_rel_error_subgrid:^12.2f} | {avg_vol_rel_error_bicubic:^12.2f}")
-                    print("-"*65)
-                    print(f"Metrics for threshold {THRESHOLD}:")
-                    print(f"{'HIT (%)':<20} | {HIT_model:^12.2f} | {HIT_subgrid:^12.2f} | {HIT_bicubic:^12.2f}")
-                    print(f"{'FAR (%)':<20} | {FAR_model:^12.2f} | {FAR_subgrid:^12.2f} | {FAR_bicubic:^12.2f}")
-                    print(f"{'CSI (%)':<20} | {CSI_model:^12.2f} | {CSI_subgrid:^12.2f} | {CSI_bicubic:^12.2f}")
-                    print("="*65 + "\n")
+                    print_metrics_table("Real Case Results", model_m, subgrid_m, bicubic_m, THRESHOLD)
 
                 if VISUALIZE_PREDICTIONS:
                     predictions_real_case_np = visualize_predictions(
@@ -505,7 +391,7 @@ def main(global_rank, local_rank, world_size, args, comm):
                         clip_value_max=CLIP_VALUE_MAX,
                         error_threshold=THRESHOLD,
                         grouping_parameter_for_subgrid_rows=GROUPING_PARAMETER_FOR_SUBGRID_ROWS,
-                        grouping_parameter_for_subgrid_cols=GROUPING_PARAMETER_FOR_SUBGRID_COLS,
+                        grouping_parameter_for_subgrid_cols=GROUPING_PARAMETER_FOR_SUBGRID_COLUMNS,
                         specific_indices=[0, 1, 2, 3, 7, 239],  # Indices of specific time steps to visualize
                         PATCH_BASED_MAPPING=PATCH_BASED_MAPPING,
                         NUMBER_OF_SUBDOMAINS=NUMBER_OF_SUBDOMAINS,
@@ -672,11 +558,10 @@ def main(global_rank, local_rank, world_size, args, comm):
         if dist.is_initialized():
             dist.destroy_process_group() # cleanup
 
-
-if __name__ == '__main__':
+def cli_entry():
     parser = argparse.ArgumentParser(description='Run Multi-GPU U-Net model')
     parser.add_argument('--config', type=str, required=True,
-                       help='Path to the configuration .txt file')
+                        help='Path to the configuration .txt file')
     parser.add_argument("--master_addr", type=str, required=True)
     parser.add_argument("--master_port", type=str, required=True)
     args = parser.parse_args()
@@ -716,3 +601,7 @@ if __name__ == '__main__':
     
     # Each SLURM process directly calls main
     main(global_rank, local_rank, world_size, args, comm)
+
+if __name__ == '__main__':
+    cli_entry()
+    

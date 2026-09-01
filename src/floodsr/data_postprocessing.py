@@ -10,7 +10,7 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
 from mpl_toolkits.axes_grid1.inset_locator import mark_inset
 from scipy.stats import pearsonr
-from unet_model import ResizeWithBicubic, ResizeWithClassicalSubGrid
+from .models import ResizeWithBicubic, ResizeWithClassicalSubGrid
 import pickle
 from itertools import zip_longest
 from collections import defaultdict
@@ -1597,3 +1597,45 @@ def plot_model_metrics(model_metrics: list[str], labels: list[str], save_path: s
     print(f'Plot CSI saved to: {csi_output_file}')
     plt.close(fig_csi)
 
+def reduce_metrics(metrics_tuple, n_batches=1, has_loss=True):
+    """Convert a tuple of metric sums into a dictionary of averaged metrics.
+
+    The tuple layout matches the return values of evaluate_model: the model
+    tuple starts with the loss sum (has_loss=True), while the subgrid and
+    bicubic tuples do not (has_loss=False).
+    """
+    it = iter(metrics_tuple)
+    loss_sum = next(it) if has_loss else 0.0
+    (sum_sq, sum_abs, count_total, sum_sq_masked, sum_abs_masked, count_masked,
+     vol_err_sum, vol_count, TP, FP, FN) = it
+    return {
+        "loss": loss_sum / max(1, n_batches) if has_loss else None,
+        "mse": sum_sq / max(1, count_total),
+        "mae": sum_abs / max(1, count_total),
+        "masked_mse": sum_sq_masked / max(1, count_masked),
+        "masked_mae": sum_abs_masked / max(1, count_masked),
+        "vol_err": vol_err_sum / max(1, vol_count) * 100,
+        "far": FP / (TP + FP) * 100 if (TP + FP) > 0 else 0.0,
+        "hit": TP / (TP + FN) * 100 if (TP + FN) > 0 else 0.0,
+        "csi": TP / (TP + FP + FN) * 100 if (TP + FP + FN) > 0 else 0.0,
+    }
+
+def print_metrics_table(title, model_m, subgrid_m, bicubic_m, threshold):
+    """Print a comparison table of averaged metrics for the UNet, subgrid and bicubic methods."""
+    print("\n" + "=" * 65)
+    print(" " * 22 + title)
+    print("=" * 65)
+    print(f"{'Metric':<20} | {'UNet Model':^12} | {'Subgrid':^12} | {'Bicubic':^12}")
+    print("-" * 65)
+    print(f"{'Loss (Model Only)':<20} | {model_m['loss']:^12.6f} | {'N/A':^12} | {'N/A':^12}")
+    print(f"{'MSE':<20} | {model_m['mse']:^12.6f} | {subgrid_m['mse']:^12.6f} | {bicubic_m['mse']:^12.6f}")
+    print(f"{'MAE':<20} | {model_m['mae']:^12.6f} | {subgrid_m['mae']:^12.6f} | {bicubic_m['mae']:^12.6f}")
+    print(f"{'Masked MSE':<20} | {model_m['masked_mse']:^12.6f} | {subgrid_m['masked_mse']:^12.6f} | {bicubic_m['masked_mse']:^12.6f}")
+    print(f"{'Masked MAE':<20} | {model_m['masked_mae']:^12.6f} | {subgrid_m['masked_mae']:^12.6f} | {bicubic_m['masked_mae']:^12.6f}")
+    print(f"{'Volume Rel Err (%)':<20} | {model_m['vol_err']:^12.2f} | {subgrid_m['vol_err']:^12.2f} | {bicubic_m['vol_err']:^12.2f}")
+    print("-" * 65)
+    print(f"Metrics for threshold {threshold}:")
+    print(f"{'HIT (%)':<20} | {model_m['hit']:^12.2f} | {subgrid_m['hit']:^12.2f} | {bicubic_m['hit']:^12.2f}")
+    print(f"{'FAR (%)':<20} | {model_m['far']:^12.2f} | {subgrid_m['far']:^12.2f} | {bicubic_m['far']:^12.2f}")
+    print(f"{'CSI (%)':<20} | {model_m['csi']:^12.2f} | {subgrid_m['csi']:^12.2f} | {bicubic_m['csi']:^12.2f}")
+    print("=" * 65 + "\n")

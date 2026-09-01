@@ -1164,7 +1164,6 @@ def normalize_all_datasets_minmax(X_train_coarse, X_train_topo, y_train_fine, z_
     Xc_min, Xc_max = compute_global_minmax_distributed(X_train_coarse, device=device)
     Xt_min, Xt_max = compute_global_minmax_distributed(X_train_topo, dim=(0,1,2), device=device)
     y_min,  y_max  = compute_global_minmax_distributed(y_train_fine, device=device)
-    z_min, z_max = None, None
     z_min,  z_max  = compute_global_minmax_distributed(z_fine_train, device=device)
 
     # Coarse

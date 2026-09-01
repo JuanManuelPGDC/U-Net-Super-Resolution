@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "floodsr"
+version = "1.0.2"
+description = "U-Net super-resolution for flood depth downscaling"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {file = "LICENSE"}
+dependencies = [
+  "torch", "numpy", "scipy", "scikit-learn",
+  "matplotlib", "mpi4py", "psutil",
+]
+
+[project.scripts]
+floodsr = "floodsr.cli:cli_entry"
+
+[tool.setuptools.packages.find]
+where = ["src"]
