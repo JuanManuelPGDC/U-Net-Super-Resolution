@@ -125,7 +125,7 @@ The bundled results include per-time-step metrics for the 240 real-case predicti
 | Metric                    | Value                 |
 |---------------------------|-----------------------|
 | MAE (pooled and per-step) | 0.068 m (max 0.270 m) |
-| Pooled CSI                | 88.5 %                |
+| Pooled CSI                | 0.885                 |
 | Mean per-timestep CSI     | 0.801                 |
 
 Two aggregation views are reported, and they are intentionally different:
