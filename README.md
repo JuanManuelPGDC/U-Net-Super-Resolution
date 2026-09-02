@@ -122,10 +122,18 @@ Most plots also have corresponding `.txt` arrays where the code saved numeric ou
 
 The bundled results include per-time-step metrics for the 240 real-case predictions in `results/example1/results_RealCase_detailed_metrics_per_image.txt`, computed with a flood threshold of 0.01 m:
 
-| Metric             | Value                  |
-|--------------------|------------------------|
-| Mean per-image MAE | 0.068 m (max 0.270 m)  |
-| Mean per-image CSI | 0.801                  |
+| Metric                    | Value                 |
+|---------------------------|-----------------------|
+| MAE (pooled and per-step) | 0.068 m (max 0.270 m) |
+| Pooled CSI                | 88.5 %                |
+| Mean per-timestep CSI     | 0.801                 |
+
+Two aggregation views are reported, and they are intentionally different:
+
+- **Pooled** metrics sum the errors or the contingency counts (TP/FP/FN) over all pixels of all 240 time steps and compute one ratio over the totals. These are the values printed in the `Global Test Results` and `Real Case Results` stdout tables.
+- **Mean per-timestep** metrics are computed independently for each time step and then averaged; these are the values in the per-time-step metrics file.
+
+The two agree for MAE because every time step has the same pixel count, but not for ratio metrics such as CSI: time steps early in the event have very few wet pixels, so their per-step CSI is low and noisy, which pulls the per-timestep mean down (0.801) while contributing little to the pooled counts (88.5 %).
 
 These are the metrics of the provided checkpoint on the bundled real case. They are regenerated (and the global test-set metrics printed to stdout) when following Option 2 below.
 
@@ -187,7 +195,7 @@ Depending on the enabled config flags, the workflow can produce:
 
 - a trained model checkpoint (`.pth`);
 - normalization parameters (`.pt`);
-- global test metrics printed to stdout;
+- global test metrics printed to stdout (pooled over all test pixels);
 - real-case metrics and per-image metric files;
 - prediction, ground-truth, DEM, binary-error, and absolute-error maps;
 - scatter plots and error histograms;

@@ -663,7 +663,7 @@ def print_metrics_table(title, model_m, subgrid_m, bicubic_m, threshold):
     print(f"{'Masked MAE':<20} | {model_m['masked_mae']:^12.6f} | {subgrid_m['masked_mae']:^12.6f} | {bicubic_m['masked_mae']:^12.6f}")
     print(f"{'Volume Rel Err (%)':<20} | {model_m['vol_err']:^12.2f} | {subgrid_m['vol_err']:^12.2f} | {bicubic_m['vol_err']:^12.2f}")
     print("-" * 65)
-    print(f"Metrics for threshold {threshold}:")
+    print(f"Metrics for threshold {threshold} (HIT, FAR and CSI pooled over all pixels and samples):")
     print(f"{'HIT (%)':<20} | {model_m['hit']:^12.2f} | {subgrid_m['hit']:^12.2f} | {bicubic_m['hit']:^12.2f}")
     print(f"{'FAR (%)':<20} | {model_m['far']:^12.2f} | {subgrid_m['far']:^12.2f} | {bicubic_m['far']:^12.2f}")
     print(f"{'CSI (%)':<20} | {model_m['csi']:^12.2f} | {subgrid_m['csi']:^12.2f} | {bicubic_m['csi']:^12.2f}")

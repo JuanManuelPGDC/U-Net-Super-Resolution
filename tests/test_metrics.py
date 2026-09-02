@@ -52,7 +52,7 @@ def test_print_metrics_table_output(capsys):
     print_metrics_table('Demo Results', model_m, subgrid_m, bicubic_m, 0.01)
     out = capsys.readouterr().out
     assert 'Demo Results' in out
-    assert 'Metrics for threshold 0.01:' in out
+    assert 'Metrics for threshold 0.01 (HIT, FAR and CSI pooled over all pixels and samples):' in out
     assert 'Loss (Model Only)' in out
     assert '|     N/A' in out  # loss column is only defined for the model
     for metric in ('MSE', 'MAE', 'Masked MSE', 'Masked MAE', 'Volume Rel Err (%)', 'HIT (%)', 'FAR (%)', 'CSI (%)'):
