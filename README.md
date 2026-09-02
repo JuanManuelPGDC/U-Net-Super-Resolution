@@ -68,7 +68,7 @@ The code has been tested on the following environments:
 |  Platform |  Python |  PyTorch |  Backend |
 |---|---|---|---|
 |  Local workstation  |  3.12 |  2.11 |  CUDA 12.8 |
-|  OLCF Frontier |  3.12 |  2.5 |  ROCm 6.2 |
+|  OLCF Frontier |  3.10 |  2.5 |  ROCm 6.2 |
 
 ## The Bundled Example (`example1`)
 
@@ -188,6 +188,61 @@ mpirun -n 4 floodsr \
   --master_port 29500
 ```
 Training writes the best checkpoint to `models/example1.pth`, saves normalization parameters to `models/example1_norm_params.pt`, and writes plots/results under `results/example1/`. Existing example artifacts may be overwritten.
+
+## Running on HPC Systems (OLCF Frontier Example)
+
+The workflow runs on Frontier with one MPI rank per GPU under Slurm. The settings below were verified on one node with 6 GPUs using the bundled example.
+
+### Environment
+
+`mpi4py` must be built against the system Cray MPICH so that ranks are visible under `srun`:
+
+```bash
+module load PrgEnv-cray cray-mpich
+source activate <your environment>
+MPICC=cc pip install --no-cache-dir --no-binary mpi4py mpi4py
+pip install --no-deps .   # floodsr itself
+```
+
+A plain `pip install mpi4py` is not sufficient on HPC systems: the binary wheel bundles its own MPICH and every task comes up as a world of size 1 (the entry point then falls back to single-process mode and prints a warning). Quick check before a real run:
+
+```bash
+srun -n 6 python3 -c "from mpi4py import MPI; print(MPI.COMM_WORLD.Get_rank(), 'of', MPI.COMM_WORLD.Get_size())"
+```
+
+### Session variables
+
+```bash
+export MASTER_ADDR=127.0.0.1   # single-node jobs; do not use `hostname -i` from the
+                               # login shell (it resolves to the login node and ranks
+                               # hang; IPv6 is not available on compute nodes)
+export MASTER_PORT=4021
+export NCCL_SOCKET_IFNAME=hsn0 # Slingshot interface
+export NCCL_IB_HCA=mlx5_0,mlx5_1,mlx5_2,mlx5_3
+export NCCL_DMABUF_ENABLE=1
+
+# MIOpen kernel cache: the default SQLite cache lives on $HOME (Lustre), where
+# concurrent access from one rank per GPU fails with "disk I/O error". Route it
+# to node-local RAM instead:
+export MIOPEN_USER_DB_PATH="/dev/shm/$USER-miopen-cache-${SLURM_JOB_ID}"
+export MIOPEN_CUSTOM_CACHE_DIR="${MIOPEN_USER_DB_PATH}"
+export MIOPEN_DISABLE_CACHE=1
+mkdir -p "${MIOPEN_USER_DB_PATH}" && chmod 700 "${MIOPEN_USER_DB_PATH}"
+```
+
+`src/floodsr/cli.py` contains a commented-out block with the Frontier NCCL variables as an alternative to exporting them in the shell.
+
+### Launch
+
+```bash
+salloc -A <project> -N 1 -n 6 -c 7 --gpus-per-task=1 --gpu-bind=closest -t 01:00:00
+srun -N 1 -n 6 -c 7 --gpus-per-task=1 --gpu-bind=closest \
+    python3 -W ignore -u -m floodsr.cli \
+    --config cfg/example1_eval.txt \
+    --master_addr "$MASTER_ADDR" --master_port "$MASTER_PORT"
+```
+
+With `--gpus-per-task=1`, each task sees only its assigned GPU, so every rank reports `Local rank: 0` and uses `cuda:0` (one physical GPU per rank). The bundled example is a quick multi-rank verification: the metrics tables must match the single-GPU run.
 
 ## Expected Outputs
 
