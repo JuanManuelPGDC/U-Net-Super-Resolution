@@ -1,0 +1,71 @@
+# FS for full-scale, PB for patch-based, PT for partitioned approach
+# Input --> (h_coarse, topo_fine)
+# Output --> (h_fine)
+# Normalization: all data, minmax, with transformation log1p and inverse trans exp1m
+#
+# TEMPLATE for job_launcher.sh: the tokens MAE_MSE_1e-2 and 3 are substituted
+# automatically when generating each cfg (MAE_MSE_0_1.txt ... MAE_MSE_0_25.txt).
+# Do not write the try numbers by hand here.
+
+
+# IMPORTANT IN PARTITIONED MODE!
+NUMBER_OF_SUBDOMAINS=42
+NUMBER_OF_COLUMNS_IN_SUBDOMAINS=6
+
+
+Name='MAE_MSE_1e-2_3'
+DO_TRAINING=True
+REPRODUCIBILITY=False
+
+LOG1P_EXP1M_TRANSFORM=True
+SAVE_PREDICTIONS=True
+PREDICTIONS_OF_REAL_CASE=True
+VISUALIZE_PREDICTIONS=True
+
+# 'SG' o 'BI'
+FIRST_LAYER='SG' 
+
+WHICH_LOSS='MAEMSELoss'
+OMEGA_MSE=0.01
+
+# DATA PATHS (data under $SCRATCH on JUPITER: /e/scratch/ehrtas/<user>/revision1/data)
+TOPO_DATA_PATHS=['/e/scratch/ehrtas/perezgarcadecarellan1/revision1/data/PT/chunk_29/dem_fine30', '/e/scratch/ehrtas/perezgarcadecarellan1/revision1/data/PT/chunk_29/slope_fine30', '/e/scratch/ehrtas/perezgarcadecarellan1/revision1/data/PT/chunk_29/catch_fine30'] # includes padding
+Z_FINE_PATH='/e/scratch/ehrtas/perezgarcadecarellan1/revision1/data/PT/chunk_29/z_fine30' # does not include padding (only necessary if we predict wse instead of h)
+H_COARSE_DATA_PATH_TRAIN='/e/scratch/ehrtas/perezgarcadecarellan1/revision1/data/PT/chunk_29/h_coarse120/train' # includes padding
+H_FINE_DATA_PATH_TRAIN='/e/scratch/ehrtas/perezgarcadecarellan1/revision1/data/PT/chunk_29/h_fine30/train' # does not include padding
+H_COARSE_DATA_PATH_VAL='/e/scratch/ehrtas/perezgarcadecarellan1/revision1/data/PT/chunk_29/h_coarse120/val' # includes padding
+H_FINE_DATA_PATH_VAL='/e/scratch/ehrtas/perezgarcadecarellan1/revision1/data/PT/chunk_29/h_fine30/val' # does not include padding
+H_COARSE_DATA_PATH_TEST='/e/scratch/ehrtas/perezgarcadecarellan1/revision1/data/PT/chunk_29/h_coarse120/test' # includes padding
+H_FINE_DATA_PATH_TEST='/e/scratch/ehrtas/perezgarcadecarellan1/revision1/data/PT/chunk_29/h_fine30/test' # does not include padding
+
+# DATA PATHS FOR REAL CASE PREDICTIONS
+H_COARSE_REAL_CASE_DATA_PATH='/e/scratch/ehrtas/perezgarcadecarellan1/revision1/data/PT/chunk_29/h_coarse120/real_case_1' # includes padding
+H_FINE_REAL_CASE_DATA_PATH='/e/scratch/ehrtas/perezgarcadecarellan1/revision1/data/PT/chunk_29/h_fine30/real_case_1' # does not include padding
+
+HOTSTART=False
+MODEL_SAVE_PATH='/e/project1/ehrtas/perezgarcadecarellan1/revision1/models/4_partitioned_study/PT/chunk_29/MAE_MSE_1e-2_3.pth'
+NORM_PARAMS_SAVE_PATH='/e/project1/ehrtas/perezgarcadecarellan1/revision1/models/4_partitioned_study/PT/chunk_29/MAE_MSE_1e-2_3_norm_params.pt'
+VISUALIZATION_SAVE_PATH='/e/project1/ehrtas/perezgarcadecarellan1/revision1/results/4_partitioned_study/PT/chunk_29/MAE_MSE_1e-2_3'
+HISTORY_SAVE_PATH='/e/project1/ehrtas/perezgarcadecarellan1/revision1/results/4_partitioned_study/PT/chunk_29/MAE_MSE_1e-2_3'
+
+THRESHOLD=0.01
+TOTAL_PIXELS_TO_CROP_ON_EACH_DIM=88 # UNet with depth 3 was used for training (40 if depth 2)
+CELLSIZE_RATIO=4 # coarse_cellsize//fine_cellsize
+GROUPING_PARAMETER_FOR_SUBGRID_ROWS=1
+GROUPING_PARAMETER_FOR_SUBGRID_COLUMNS=1
+
+SEED=795236
+
+CLIP_VALUE_MIN=0.
+CLIP_VALUE_MAX=None
+
+LAST_ACTIVATION_FUNCTION='None'
+BATCH_SIZE=4
+EPOCHS=2000
+INITIAL_LEARNING_RATE=0.001
+EARLY_STOPPING_PATIENCE=75
+AUTO_SCALE_STEPS=False
+USE_TORCH_COMPILE=False
+
+# IF True, THE FINE TARGET IS PASSED THROUGH A MASK THAT SETS PIXELS BELOW THRESHOLD TO 0
+MASK_FINE_MAP_TO_THRESHOLD=False # False because we want the model to learn to represent water depths of all magnitudes well
